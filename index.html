@@ -73,11 +73,18 @@ async function findEvents(){
  if(a.length)return {date:ymd(sat),events:a};return {date:ymd(sun),events:b};
 }
 async function weather(lat,lon,when){
- let u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh&timezone=auto&forecast_days=7`;
+ let u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh&timezone=auto&forecast_days=7`;
  let r=await fetch(u);if(!r.ok)throw Error('Weather forecast unavailable');let j=await r.json(),times=j.hourly.time;
  let target=when.getTime(),idx=0,best=Infinity;
  times.forEach((t,i)=>{let diff=Math.abs(new Date(t).getTime()-target);if(diff<best){best=diff;idx=i}});
- return {temp:cToF(j.hourly.temperature_2m[idx]),precip:j.hourly.precipitation_probability[idx],wind:mph(j.hourly.wind_speed_10m[idx]),gust:mph(j.hourly.wind_gusts_10m[idx]),time:times[idx],timezone:j.timezone};
+ return {
+  temp:cToF(j.hourly.temperature_2m[idx]),
+  precip:j.hourly.precipitation_probability[idx],
+  rain: (value('precipitation') / 25.4).toFixed(2),
+  wind:mph(j.hourly.wind_speed_10m[idx]),
+  gust:mph(j.hourly.wind_gusts_10m[idx]),
+  time:times[idx],
+  timezone:j.timezone};
 }
 function xy(lat,lon){return {x:100+(lon+125)*10.5,y:70+(50-lat)*13.5}}
 function drawMap(items){
