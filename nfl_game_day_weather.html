@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFL Game Day Weather</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f32;--muted:#9fb0c7;--line:#263750;--text:#f4f7fb;--accent:#75b7ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#0b1220,#101d30);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1150px;margin:auto;padding:28px 18px 48px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(27px,4vw,40px);line-height:1.1;margin:0 0 8px}.sub{color:var(--muted);margin:0}
+button,select{background:#20334d;color:white;border:1px solid #3b5677;border-radius:10px;padding:10px 14px;font:inherit}
+button{cursor:pointer;background:#1766b1;border-color:#378bdc;font-weight:650}button:disabled{opacity:.55;cursor:wait}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0}
+.notice{background:#14263b;border:1px solid #294361;padding:12px 15px;border-radius:12px;color:#c6d8ee;margin:16px 0}
+.summary{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 20px}.pill{background:#17283d;border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:#d8e6f5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px}
+.card{background:rgba(19,31,50,.94);border:1px solid var(--line);border-radius:15px;padding:15px;min-width:0}
+.match{font-size:17px;font-weight:750}.venue{font-size:13px;color:var(--muted);margin:3px 0 13px}
+.weather{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.metric{background:#0d1929;border-radius:10px;padding:10px 8px;text-align:center}.value{font-size:23px;font-weight:800;white-space:nowrap}.label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.wind{margin-top:10px;font-size:13px;color:#c8d6e8}.alert{color:#ffcb79;font-weight:700}
+.mapwrap{margin:18px 0 22px;background:#101d2e;border:1px solid var(--line);border-radius:15px;padding:12px;overflow:hidden}
+svg{width:100%;height:auto;display:block}.state-outline{fill:#1b2d43;stroke:#46607d;stroke-width:1.3}.pin{stroke:#07111e;stroke-width:2}.pintext{font: bold 10px system-ui;fill:#07111e;text-anchor:middle;dominant-baseline:central}
+footer{margin-top:25px;color:var(--muted);font-size:12px}.empty{padding:24px;text-align:center;color:var(--muted);background:var(--panel);border-radius:12px}
+a{color:#9acbff}
+@media(max-width:560px){main{padding:22px 12px}.weather{gap:5px}.value{font-size:20px}}
+</style>
+</head>
+<body><main>
+<header><div><h1>🏈 NFL Game Day Weather</h1><p class="sub">Kickoff-time temperature, precipitation chance and wind at every game.</p></div><button id="refresh">Refresh weather</button></header>
+<div class="controls"><label>Game date&nbsp; <select id="dateMode"><option value="auto">Auto: Saturday if games, otherwise Sunday</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></label></div>
+<div class="notice" id="status">Loading this week's NFL schedule and stadium forecasts…</div>
+<div class="summary" id="summary"></div>
+<div class="mapwrap"><svg id="map" viewBox="0 0 900 520" role="img" aria-label="Schematic map of the contiguous United States with NFL stadium weather markers"></svg></div>
+<div class="grid" id="games"></div>
+<footer>Schedule: ESPN public scoreboard feed. Weather: Open-Meteo forecast API. Temperatures and precipitation are forecast for the local kickoff hour; wind outliers are flagged at sustained wind ≥15 mph or gusts ≥25 mph. Stadium locations are approximate. Dome/roof status is not used to adjust forecasts. This page refreshes when opened or when you press Refresh; it is not a hosted, push-updating website.</footer>
+</main>
+<script>
+const stadiums={
+"ARI":["State Farm Stadium","Glendale, AZ",33.5276,-112.2626],"ATL":["Mercedes-Benz Stadium","Atlanta, GA",33.7554,-84.4008],
+"BAL":["M&T Bank Stadium","Baltimore, MD",39.2780,-76.6227],"BUF":["Highmark Stadium","Orchard Park, NY",42.7738,-78.7870],
+"CAR":["Bank of America Stadium","Charlotte, NC",35.2258,-80.8528],"CHI":["Soldier Field","Chicago, IL",41.8623,-87.6167],
+"CIN":["Paycor Stadium","Cincinnati, OH",39.0954,-84.5160],"CLE":["Huntington Bank Field","Cleveland, OH",41.5061,-81.6995],
+"DAL":["AT&T Stadium","Arlington, TX",32.7473,-97.0945],"DEN":["Empower Field at Mile High","Denver, CO",39.7439,-105.0201],
+"DET":["Ford Field","Detroit, MI",42.3400,-83.0456],"GB":["Lambeau Field","Green Bay, WI",44.5013,-88.0622],
+"HOU":["NRG Stadium","Houston, TX",29.6847,-95.4107],"IND":["Lucas Oil Stadium","Indianapolis, IN",39.7601,-86.1639],
+"JAC":["EverBank Stadium","Jacksonville, FL",30.3239,-81.6373],"KC":["GEHA Field at Arrowhead Stadium","Kansas City, MO",39.0489,-94.4839],
+"LAC":["SoFi Stadium","Inglewood, CA",33.9535,-118.3392],"LAR":["SoFi Stadium","Inglewood, CA",33.9535,-118.3392],
+"MIA":["Hard Rock Stadium","Miami Gardens, FL",25.9580,-80.2389],"MIN":["U.S. Bank Stadium","Minneapolis, MN",44.9738,-93.2581],
+"NE":["Gillette Stadium","Foxborough, MA",42.0909,-71.2643],"NO":["Caesars Superdome","New Orleans, LA",29.9511,-90.0812],
+"NYG":["MetLife Stadium","East Rutherford, NJ",40.8135,-74.0745],"NYJ":["MetLife Stadium","East Rutherford, NJ",40.8135,-74.0745],
+"PHI":["Lincoln Financial Field","Philadelphia, PA",39.9008,-75.1675],"PIT":["Acrisure Stadium","Pittsburgh, PA",40.4468,-80.0158],
+"SF":["Levi's Stadium","Santa Clara, CA",37.4030,-121.9700],"SEA":["Lumen Field","Seattle, WA",47.5952,-122.3316],
+"TB":["Raymond James Stadium","Tampa, FL",27.9759,-82.5033],"TEN":["Nissan Stadium","Nashville, TN",36.1665,-86.7713],
+"WAS":["Northwest Stadium","Landover, MD",38.9077,-76.8645]
+};
+const $=id=>document.getElementById(id);
+const fmtTime=d=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}).format(d)+' ET';
+function ymd(d){return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')}
+function localDate(s){return new Date(s+'T12:00:00')}
+function cToF(c){return Math.round(c*9/5+32)}
+function mph(k){return Math.round(k*.621371)}
+function tempColor(f){return f<=32?'#9bd6ff':f<=50?'#68c6d6':f<=65?'#85d58c':f<=80?'#ffd166':'#ff9875'}
+async function getScoreboard(date){let u=`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${date}&limit=100`;let r=await fetch(u);if(!r.ok)throw Error('Could not load NFL schedule');return (await r.json()).events||[]}
+function eventDate(e){return new Date(e.date)}
+async function findEvents(){
+ let now=new Date(),mode=$('dateMode').value;
+ if(mode!=='auto'){let d=new Date(now);if(mode==='tomorrow')d.setDate(d.getDate()+1);return {date:ymd(d),events:await getScoreboard(ymd(d))}}
+ let sat=new Date(now);sat.setDate(now.getDate()+(6-now.getDay()+7)%7);let sun=new Date(sat);sun.setDate(sat.getDate()+1);
+ let [a,b]=await Promise.all([getScoreboard(ymd(sat)),getScoreboard(ymd(sun))]);
+ if(a.length)return {date:ymd(sat),events:a};return {date:ymd(sun),events:b};
+}
+async function weather(lat,lon,when){
+ let u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh&timezone=auto&forecast_days=7`;
+ let r=await fetch(u);if(!r.ok)throw Error('Weather forecast unavailable');let j=await r.json(),times=j.hourly.time;
+ let target=when.getTime(),idx=0,best=Infinity;
+ times.forEach((t,i)=>{let diff=Math.abs(new Date(t).getTime()-target);if(diff<best){best=diff;idx=i}});
+ return {temp:cToF(j.hourly.temperature_2m[idx]),precip:j.hourly.precipitation_probability[idx],wind:mph(j.hourly.wind_speed_10m[idx]),gust:mph(j.hourly.wind_gusts_10m[idx]),time:times[idx],timezone:j.timezone};
+}
+function xy(lat,lon){return {x:100+(lon+125)*10.5,y:70+(50-lat)*13.5}}
+function drawMap(items){
+ let svg=$('map');svg.innerHTML=`<path class="state-outline" d="M80 105 L145 75 210 90 265 80 330 95 385 80 440 90 490 85 545 105 600 95 650 110 700 100 760 130 810 165 790 220 770 255 745 300 700 325 670 360 620 370 590 400 535 405 490 390 450 400 405 380 365 395 320 380 280 365 245 350 215 325 175 305 150 265 120 235 105 190 Z"/>`;
+ items.forEach(it=>{let p=xy(it.loc[2],it.loc[3]),c=tempColor(it.w.temp);svg.innerHTML+=`<circle class="pin" cx="${p.x}" cy="${p.y}" r="15" fill="${c}"/><text class="pintext" x="${p.x}" y="${p.y}">${it.w.temp}°</text>`});
+ svg.innerHTML+=`<text x="22" y="492" fill="#9fb0c7" font-size="12">Approximate contiguous-US overview · marker labels show °F</text>`;
+}
+async function load(){
+ $('refresh').disabled=true;$('status').textContent='Finding games and fetching kickoff-hour forecasts…';$('games').innerHTML='';
+ try{
+  let {date,events}=await findEvents();
+  if(!events.length){$('status').textContent=`No NFL games found for ${date}. Try changing the date selector.`;$('summary').innerHTML='';$('map').innerHTML='';return}
+  let items=[];
+  for(let e of events){
+   let comp=e.competitions?.[0],home=comp?.competitors?.find(x=>x.homeAway==='home'),away=comp?.competitors?.find(x=>x.homeAway==='away');
+   let abbr=home?.team?.abbreviation,loc=stadiums[abbr];if(!loc)continue;
+   let kickoff=eventDate(e),w=await weather(loc[2],loc[3],kickoff);
+   items.push({e,home,away,loc,w,kickoff});
+  }
+  $('status').textContent=`Forecast for ${localDate(date).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})} · ${items.length} game locations`;
+  $('summary').innerHTML=`<span class="pill">${items.length} games</span><span class="pill">Temperature at kickoff</span><span class="pill">Wind alerts: ≥15 mph sustained or ≥25 mph gusts</span>`;
+  $('games').innerHTML=items.map(it=>{
+   let windAlert=it.w.wind>=15||it.w.gust>=25;
+   return `<article class="card"><div class="match">${it.away.team.abbreviation} @ ${it.home.team.abbreviation}</div><div class="venue">${it.loc[0]} · ${it.loc[1]}<br>${fmtTime(it.kickoff)}</div><div class="weather"><div class="metric"><div class="value">${it.w.temp}°</div><div class="label">Temp</div></div><div class="metric"><div class="value">${it.w.precip??'—'}%</div><div class="label">Precip</div></div><div class="metric"><div class="value">${it.w.wind}</div><div class="label">Wind mph</div></div></div><div class="wind ${windAlert?'alert':''}">${windAlert?'⚠ Wind outlier · ':''}Gusts ${it.w.gust} mph · ${new Date(it.w.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} local forecast hour</div></article>`
+  }).join('');
+  drawMap(items);
+ }catch(err){$('status').textContent=err.message+'. Check your internet connection and press Refresh.'}
+ finally{$('refresh').disabled=false}
+}
+$('refresh').addEventListener('click',load);$('dateMode').addEventListener('change',load);load();
+</script></body></html>
