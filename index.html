@@ -108,7 +108,10 @@ async function load(){
   $('summary').innerHTML=`<span class="pill">${items.length} games</span><span class="pill">Temperature at kickoff</span><span class="pill">Wind alerts: ≥15 mph sustained or ≥25 mph gusts</span>`;
   $('games').innerHTML=items.map(it=>{
    let windAlert=it.w.wind>=15||it.w.gust>=25;
-   return `<article class="card"><div class="match">${it.away.team.abbreviation} @ ${it.home.team.abbreviation}</div><div class="venue">${it.loc[0]} · ${it.loc[1]}<br>${fmtTime(it.kickoff)}</div><div class="weather"><div class="metric"><div class="value">${it.w.temp}°</div><div class="label">Temp</div></div><div class="metric"><div class="value">${it.w.precip??'—'}%</div><div class="label">Precip</div></div><div class="metric"><div class="value">${it.w.wind}</div><div class="label">Wind mph</div></div></div><div class="wind ${windAlert?'alert':''}">${windAlert?'⚠ Wind outlier · ':''}Gusts ${it.w.gust} mph · ${new Date(it.w.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} local forecast hour</div></article>`
+   return `<article class="card"><div class="match">${it.away.team.abbreviation} @ ${it.home.team.abbreviation}</div><div class="venue">${it.loc[0]} · ${it.loc[1]}<br>${fmtTime(it.kickoff)}</div><div class="weather"><div class="metric"><div class="value">${it.w.temp}°</div><div class="label">Temp</div></div><div class="metric"><div class="value">${it.w.precip??'—'}%</div><div class="label">Precip Chance</div></div><div class="metric">
+  <div class="value">${it.w.rain}"</div>
+  <div class="label">Rain amount</div>
+</div><div class="metric"><div class="value">${it.w.wind}</div><div class="label">Wind mph</div></div></div><div class="wind ${windAlert?'alert':''}">${windAlert?'⚠ Wind outlier · ':''}Gusts ${it.w.gust} mph · ${new Date(it.w.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} local forecast hour</div></article>`
   }).join('');
   drawMap(items);
  }catch(err){$('status').textContent=err.message+'. Check your internet connection and press Refresh.'}
