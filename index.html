@@ -80,7 +80,7 @@ async function weather(lat,lon,when){
  return {
   temp:cToF(j.hourly.temperature_2m[idx]),
   precip:j.hourly.precipitation_probability[idx],
-  rain: (value('precipitation') / 25.4).toFixed(2),
+  rain: (j.hourly.precipitation[idx] / 25.4).toFixed(2),
   wind:mph(j.hourly.wind_speed_10m[idx]),
   gust:mph(j.hourly.wind_gusts_10m[idx]),
   time:times[idx],
