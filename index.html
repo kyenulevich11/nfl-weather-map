@@ -67,10 +67,38 @@ async function getScoreboard(date){let u=`https://site.api.espn.com/apis/site/v2
 function eventDate(e){return new Date(e.date)}
 async function findEvents(){
  let now=new Date(),mode=$('dateMode').value;
- if(mode!=='auto'){let d=new Date(now);if(mode==='tomorrow')d.setDate(d.getDate()+1);return {date:ymd(d),events:await getScoreboard(ymd(d))}}
- let sat=new Date(now);sat.setDate(now.getDate()+(6-now.getDay()+7)%7);let sun=new Date(sat);sun.setDate(sat.getDate()+1);
- let [a,b]=await Promise.all([getScoreboard(ymd(sat)),getScoreboard(ymd(sun))]);
- if(a.length)return {date:ymd(sat),events:a};return {date:ymd(sun),events:b};
+
+ if(mode!=='auto'){
+  let d=new Date(now);
+  if(mode==='tomorrow')d.setDate(d.getDate()+1);
+  return {date:ymd(d),events:await getScoreboard(ymd(d))};
+ }
+
+ let day=now.getDay();
+ let sat=new Date(now);
+
+ // On Sunday, use yesterday as this weekend's Saturday.
+ if(day===0) sat.setDate(now.getDate()-1);
+ else sat.setDate(now.getDate()+(6-day));
+
+ let sun=new Date(sat);
+ sun.setDate(sat.getDate()+1);
+
+ let [a,b]=await Promise.all([
+  getScoreboard(ymd(sat)),
+  getScoreboard(ymd(sun))
+ ]);
+
+ // On Sunday, prioritize today's games.
+ if(day===0){
+  if(b.length)return {date:ymd(sun),events:b};
+  if(a.length)return {date:ymd(sat),events:a};
+ }else{
+  if(a.length)return {date:ymd(sat),events:a};
+  if(b.length)return {date:ymd(sun),events:b};
+ }
+
+ return {date:ymd(day===0?now:sun),events:[]};
 }
 async function weather(lat,lon,when){
  let u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh&timezone=auto&forecast_days=7`;
